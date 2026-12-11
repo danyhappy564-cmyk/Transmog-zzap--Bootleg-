@@ -1,9 +1,6 @@
 // Custom Interactions (IcyClawz / IgorEisberg, University of Illinois/NCSA Open Source License)를
-// 4.1용으로 다시 쓴 내장판 — 전체 고지는 THIRD-PARTY-NOTICES.md 참고.
-//
-// 4.0 원본과 다른 점:
-//  - Prepatch(Assembly-CSharp 개조) 불필요: 4.1의 DynamicContextInteraction은 이미 public.
-//  - 원본 모드가 설치돼 있어도 충돌하지 않도록 Transmog 전용 CustomInteractionImpl 만 건드린다.
+// 다시 쓴 내장판 — 전체 고지는 THIRD-PARTY-NOTICES.md 참고.
+// 원본 모드가 설치돼 있어도 충돌하지 않도록 열쇠가 Transmog 것인 항목만 건드린다.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,8 +9,10 @@ using Comfort.Common;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using Il2CppInterop.Runtime;
 using UnityEngine;
+
+using EmptyInteractions = EFT.UI.ContextInteractions<EFT.UI.BaseEmptyContextInteractions.EEmptyEnum>;
 
 namespace Transmog.Interactions
 {
@@ -39,56 +38,47 @@ namespace Transmog.Interactions
 		}
 	}
 
+	/// <summary>
+	/// 메뉴 한 칸. 게임 쪽 메뉴 항목에는 열쇠만 넣고, 나머지(글자·동작·하위 메뉴)는 여기 C# 쪽에 둔다.
+	/// </summary>
 	public class CustomInteraction
 	{
-		internal readonly CustomInteractionImpl Impl;
+		private const int MaxLive = 512;
+		private static readonly Dictionary<string, CustomInteraction> Live = new Dictionary<string, CustomInteraction>();
+		private static readonly Queue<string> Order = new Queue<string>();
+		private static long _next;
+
+		internal readonly ItemUiContext Context;
+		internal readonly string Key = $"Transmog.CustomInteractions.{_next++}";
 
 		public CustomInteraction(ItemUiContext context)
-		{
-			Impl = new CustomInteractionImpl(context, UnityEngine.Random.Range(0, int.MaxValue).ToString("x4"));
-		}
-
-		public Func<string> Caption { get => Impl.Caption; set => Impl.Caption = value; }
-		public Func<Sprite> Icon { get => Impl.IconProvider; set => Impl.IconProvider = value; }
-		public Action Action { get => Impl._callback; set => Impl._callback = value; }
-		public Func<IEnumerable<CustomInteraction>> SubMenu { get => Impl.SubMenu; set => Impl.SubMenu = value; }
-		public Func<bool> Enabled { get => Impl.Enabled; set => Impl.Enabled = value; }
-		public Func<string> Error { get => Impl.Error; set => Impl.Error = value; }
-	}
-
-	/// <summary>4.1의 DynamicContextInteraction(메뉴에 끼워 넣는 항목)에 캡션·하위 메뉴를 얹은 것.</summary>
-	internal sealed class CustomInteractionImpl : DynamicContextInteraction
-	{
-		internal readonly ItemUiContext Context;
-
-		public Func<string> Caption { get; set; }
-		public Func<Sprite> IconProvider { get; set; }
-		public Func<IEnumerable<CustomInteraction>> SubMenu { get; set; }
-		public Func<bool> Enabled { get; set; }
-		public Func<string> Error { get; set; }
-
-		public CustomInteractionImpl(ItemUiContext context, string id) : base(id, id, null)
 		{
 			Context = context;
 		}
 
-		public bool IsInteractive() => Enabled?.Invoke() ?? true;
-	}
+		public Func<string> Caption { get; set; }
+		public Func<Sprite> Icon { get; set; }
+		public Action Action { get; set; }
+		public Func<IEnumerable<CustomInteraction>> SubMenu { get; set; }
+		public Func<bool> Enabled { get; set; }
+		public Func<string> Error { get; set; }
 
-	/// <summary>하위 메뉴 한 칸 분량의 "빈" 메뉴 — 일반 항목은 전부 비활성, 동적 항목만 담는다.</summary>
-	internal sealed class SubMenuInteractions : EmptyContextInteractions
-	{
-		public override bool HasInteractions => true;
-		public override IEnumerable<EItemInfoButton> AllInteractions => Enumerable.Empty<EItemInfoButton>();
-		public override bool HasIcons =>
-			DynamicInteractions.OfType<CustomInteractionImpl>().Any(i => i.IconProvider?.Invoke() != null);
-
-		public SubMenuInteractions(ItemUiContext context)
+		internal static bool TryGet(string key, out CustomInteraction interaction)
 		{
-			UIContext = context;
+			interaction = null;
+			return key != null && Live.TryGetValue(key, out interaction);
 		}
 
-		public void Add(CustomInteractionImpl impl) => _dynamicInteractions[impl.Key] = impl;
+		internal DynamicContextInteraction ToGame()
+		{
+			if (Live.TryAdd(Key, this))
+			{
+				Order.Enqueue(Key);
+				if (Order.Count > MaxLive)
+					Live.Remove(Order.Dequeue());
+			}
+			return new DynamicContextInteraction(Key, Key, null, null, null, null);
+		}
 	}
 
 	/// <summary>아이템 우클릭 메뉴가 만들어질 때 등록된 제공자의 항목을 끼워 넣는다.</summary>
@@ -107,8 +97,8 @@ namespace Transmog.Interactions
 				var interactions = provider.GetCustomInteractions(__instance, itemContext.ViewType, itemContext.Item);
 				if (interactions == null)
 					continue;
-				foreach (var impl in interactions.Select(i => i.Impl))
-					__result._dynamicInteractions[impl.Key] = impl;
+				foreach (var interaction in interactions)
+					__result._dynamicInteractions[interaction.Key] = interaction.ToGame();
 			}
 		}
 	}
@@ -116,60 +106,69 @@ namespace Transmog.Interactions
 	/// <summary>메뉴 버튼을 실제로 그릴 때, 우리 항목만 하위 메뉴가 되는 전용 버튼으로 바꿔 그린다.</summary>
 	internal class CreateDynamicContextButtonPatch : ModulePatch
 	{
-		private static readonly FieldInfo SubMenuButtonField =
-			AccessTools.Field(typeof(InteractionButtonsContainer), "_subMenuButton");
-
 		protected override MethodBase GetTargetMethod() =>
 			AccessTools.Method(typeof(InteractionButtonsContainer), nameof(InteractionButtonsContainer.CreateDynamicContextButton));
 
 		[PatchPrefix]
 		private static bool Prefix(InteractionButtonsContainer __instance, DynamicContextInteraction interaction)
 		{
-			if (interaction is CustomInteractionImpl impl)
-			{
-				AddCustomButton(__instance, impl);
-				return false;
-			}
-			return true;
+			if (!CustomInteraction.TryGet(interaction.Key, out CustomInteraction ours))
+				return true;
+			AddCustomButton(__instance, ours);
+			return false;
 		}
 
-		private static void AddCustomButton(InteractionButtonsContainer container, CustomInteractionImpl impl)
+		private static void AddCustomButton(InteractionButtonsContainer container, CustomInteraction interaction)
 		{
-			bool isInteractive = impl.IsInteractive();
+			bool isInteractive = interaction.Enabled?.Invoke() ?? true;
 			// 하위 메뉴 항목은 한 번만 만들어 둔다(Any 와 순회를 따로 돌리면 항목 객체가 두 번 생긴다).
-			List<CustomInteraction> subMenu = impl.SubMenu?.Invoke()?.ToList();
+			List<CustomInteraction> subMenu = interaction.SubMenu?.Invoke()?.ToList();
 			bool hasSubMenu = subMenu != null && subMenu.Count > 0;
 
 			SimpleContextMenuButton button = null;
 			button = container.CreateContextButton(
-				impl.Key,
-				impl.Caption?.Invoke() ?? "",
+				interaction.Key,
+				interaction.Caption?.Invoke() ?? "",
 				container._buttonTemplate,
 				container._buttonsContainer,
-				impl.IconProvider?.Invoke(),
-				() =>
+				interaction.Icon?.Invoke(),
+				(Action)(() =>
 				{
 					if (isInteractive)
-						impl.Execute();
-				},
-				() =>
+						interaction.Action?.Invoke();
+				}),
+				(Action)(() =>
 				{
-					SubMenuButtonField.SetValue(container, button);
+					container._subMenuButton = button;
 					container.CloseSubMenu();
 					if (isInteractive && hasSubMenu)
 					{
-						var subInteractions = new SubMenuInteractions(impl.Context);
-						foreach (var subImpl in subMenu.Select(item => item.Impl))
-							subInteractions.Add(subImpl);
+						EmptyInteractions subInteractions = CreateEmptyInteractions(interaction.Context);
+						foreach (var sub in subMenu)
+							subInteractions._dynamicInteractions[sub.Key] = sub.ToGame();
 						container.SetSubInteractions(subInteractions);
 					}
-				},
+				}),
 				hasSubMenu,
 				!hasSubMenu);
 			button.SetButtonInteraction(isInteractive
-				? (IResult)SuccessfulResult.New
-				: new FailedResult(impl.Error?.Invoke() ?? ""));
+				? SuccessfulResult.New
+				: new FailedResult(interaction.Error?.Invoke() ?? "", 0));
 			container.BindButton(button);
+		}
+
+		// 항목이 하나도 없는 메뉴 자료. 부모 클래스는 추상이라 만들 수 없어서, 아이콘 없는 빈 메뉴로 쓸 수 있는 채팅 메뉴 객체를
+		// 만들되 채팅 쪽 생성자(서버 목록 요청) 대신 부모 생성자만 부른다
+		private static unsafe EmptyInteractions CreateEmptyInteractions(ItemUiContext context)
+		{
+			IntPtr instance = IL2CPP.il2cpp_object_new(Il2CppClassPointerStore<ChatContextInteractions>.NativeClassPtr);
+			IntPtr constructor = IL2CPP.il2cpp_class_get_method_from_name(Il2CppClassPointerStore<BaseEmptyContextInteractions>.NativeClassPtr, ".ctor", 1);
+			IntPtr argument = IL2CPP.Il2CppObjectBaseToPtr(context);
+			var result = new EmptyInteractions(instance);
+			IntPtr exception = IntPtr.Zero;
+			IL2CPP.il2cpp_runtime_invoke(constructor, instance, (void**)&argument, ref exception);
+			Il2CppException.RaiseExceptionIfNecessary(exception);
+			return result;
 		}
 	}
 }

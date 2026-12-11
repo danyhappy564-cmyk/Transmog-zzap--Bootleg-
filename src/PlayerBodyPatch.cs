@@ -1,11 +1,11 @@
-using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
-using SPT.Reflection.Patching;
 using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using Spt50;
+
+using ResourceKeys = Il2CppSystem.Collections.Generic.IEnumerable<EFT.ResourceKey>;
+using ResourceKeyList = Il2CppSystem.Collections.Generic.List<EFT.ResourceKey>;
 
 namespace Transmog
 {
@@ -13,56 +13,43 @@ namespace Transmog
 	{
 		public void Enable()
 		{
-			new PlayerBodyPatch1().Enable();
-			new PlayerBodyPatch2().Enable();
-			new PlayerBodyPatch3().Enable();
-			new PlayerBodyPatch4().Enable();
+			new PlayerBodyInitPatch().Enable();
+			new PrefabPathsPatch().Enable();
+			new HideSkinsForGymPatch().Enable();
 		}
 
-		private class PlayerBodyPatch1 : ModulePatch
+		/// <summary>레이드·은신처 안 내 몸. 메뉴 미리보기 몸에는 Player가 없으므로 여기서 걸러진다.</summary>
+		private class PlayerBodyInitPatch : ModulePatch
 		{
-			protected override MethodBase GetTargetMethod()
-			{
-				var method = AccessTools.FirstMethod(typeof(PlayerBody), info => info.Name == "Init" && 
-					info.GetParameters().Length == 8);
-				if (method != null)
-					Plugin.LogInfo("Found PlayerBody Init method.");
-				else
-					Plugin.LogError("Unable to find PlayerBody Init method.");
-				return method;
-			}
+			protected override MethodBase GetTargetMethod() =>
+				AccessTools.FirstMethod(typeof(PlayerBody), m => m.Name == nameof(PlayerBody.Init) && m.GetParameters().Length == 8);
 
 			[PatchPrefix]
-			public static void Prefix(ref InventoryEquipment __1, string __5)
+			public static void Prefix(PlayerBody __instance, ref InventoryEquipment __1)
 			{
+				var player = __instance.GetComponentInParent<Player>(true);
+				if (player == null || player.Profile == null || __1 == null) return;
+
 				// Fix game freezing on side selection
 				if (Plugin.GetPlayerPmcProfile() == null)
 				{
 					Plugin.LogDebug("Skip side selection view");
 					return;
 				}
-
 				Plugin.GetPlayerScavProfile();
 
-				if (Plugin.costumes.TryGetValue(__5, out Plugin.CostumeItem[] costumes))
+				if (!Plugin.AffectIngameModel.Value || !Plugin.costumes.TryGetValue(player.ProfileId, out Plugin.CostumeItem[] costumes)) return;
+				Plugin.LogDebug("Found local player's PlayerBody.");
+				var newEquipments = __1.CloneVisibleItem();
+				foreach (var visualSlot in InventoryEquipment.AllVisualSlotNames)
 				{
-					Plugin.LogDebug($"Found local player's PlayerBody.");
-					if (Plugin.AffectIngameModel.Value || (__5 != Plugin.PmcId && __5 != Plugin.ScavId))
+					if (Plugin.ToSlotType(visualSlot, out var slotType) && costumes[(int)slotType].HasEffect())
 					{
-						var newEquipments = __1.CloneVisibleItem();
-
-						foreach (var visualSlot in InventoryEquipment.AllVisualSlotNames)
-						{
-							if (Plugin.ToSlotType(visualSlot, out var slotType) && costumes[(int)slotType].HasEffect())
-							{
-								Plugin.LogDebug($"Apply transmog to {slotType} slot.");
-								costumes[(int)slotType].AffectSlot(newEquipments.GetSlot(visualSlot));
-							}
-						}
-
-						__1 = newEquipments;
+						Plugin.LogDebug($"Apply transmog to {slotType} slot.");
+						costumes[(int)slotType].AffectSlot(newEquipments.GetSlot(visualSlot));
 					}
 				}
+				__1 = newEquipments;
 			}
 
 			[PatchPostfix]
@@ -72,114 +59,52 @@ namespace Transmog
 			}
 		}
 
-		private class PlayerBodyPatch2 : ModulePatch
-		{
-			protected override MethodBase GetTargetMethod()
-			{
-				var method = AccessTools.Method(typeof(Player), "Init");
-				if (method == null)
-				{
-					Plugin.LogError("Unable to find Player Init method.");
-					return null;
-				}
-				var asyncStateMachineAttribute = method.GetCustomAttribute<AsyncStateMachineAttribute>();
-				var realMethod = asyncStateMachineAttribute?.StateMachineType?.GetMethod("MoveNext", AccessTools.allDeclared);
-				if (realMethod == null)
-				{
-					Plugin.LogError($"Found Player Init method, but cannot find its real method.");
-					return null;
-				}
-				Plugin.LogDebug($"Found Player Init method " +
-				                $"and its real method: {asyncStateMachineAttribute.StateMachineType.FullName}.{realMethod.Name}");
-				return realMethod;
-			}
-
-			[PatchTranspiler]
-			public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-			{
-				foreach (var codeInstruction in instructions)
-				{
-					if (codeInstruction.opcode == OpCodes.Ldstr &&
-					    codeInstruction.operand?.ToString() == "")
-					{
-						yield return new CodeInstruction(OpCodes.Ldloc_1);
-						yield return new CodeInstruction(OpCodes.Call,
-							AccessTools.PropertyGetter(typeof(Player), "Profile"));
-						yield return new CodeInstruction(OpCodes.Call,
-							AccessTools.PropertyGetter(typeof(Profile), "ProfileId"));
-						Plugin.LogInfo("PlayerBodyPatch2 Patched.");
-						continue;
-					}
-					yield return codeInstruction;
-				}
-			}
-		}
-
 		/// <summary>
 		/// Tell the game to load the resources of transmog.
 		/// </summary>
-		private class PlayerBodyPatch3 : ModulePatch
+		private class PrefabPathsPatch : ModulePatch
 		{
-			protected override MethodBase GetTargetMethod()
-			{
-				var method = AccessTools.Method(typeof(Profile), "GetAllPrefabPaths");
-				if (method != null)
-					Plugin.LogInfo("Found Profile GetAllPrefabPaths method.");
-				else
-					Plugin.LogError("Unable to find Profile GetAllPrefabPaths method.");
-				return method;
-			}
+			protected override MethodBase GetTargetMethod() =>
+				AccessTools.Method(typeof(Profile), nameof(Profile.GetAllPrefabPaths));
 
 			[PatchPostfix]
-			public static IEnumerable<ResourceKey> Postfix(IEnumerable<ResourceKey> __result, Profile __instance)
+			public static void Postfix(ref ResourceKeys __result, Profile __instance)
 			{
-				foreach (var key in __result)
+				if (__result == null || !Plugin.costumes.TryGetValue(__instance.Id, out Plugin.CostumeItem[] costumes)) return;
+				Plugin.LogDebug($"Append transmog resources to {__instance.CorrectedNickname}.");
+				var keys = new ResourceKeyList(__result);
+				foreach (var costume in costumes)
 				{
-					yield return key;
+					var item = costume.Get();
+					if (item == null) continue;
+					// 헬멧에 달린 바이저처럼 끼워진 부품도 함께 불러온다
+					foreach (var part in item.GetAllItems().ToManagedList())
+						foreach (var key in part.Template.AllResources.ToManagedList())
+							keys.Add(key);
 				}
-
-				if (!Plugin.costumes.TryGetValue(__instance.Id, out Plugin.CostumeItem[] costumes)) yield break;
-				Plugin.LogDebug($"Append transmog resources to {__instance.GetCorrectedNickname()}.");
-				foreach (var equipment in costumes)
-				{
-					var item = equipment.Get();
-					if (item != null)
-					{
-						foreach (var key in item.Template.AllResources)
-						{
-							yield return key;
-						}
-					}
-				}
+				__result = keys.Cast<ResourceKeys>();
 			}
 		}
 
 		/// <summary>
 		/// Fix game freezing when players who hiding their backpack take exercise.
 		/// </summary>
-		private class PlayerBodyPatch4 : ModulePatch
+		private class HideSkinsForGymPatch : ModulePatch
 		{
-			protected override MethodBase GetTargetMethod()
-			{
-				// 4.1: 난독화 이름 method_34 가 HideSkinsForGym 으로 풀렸다
-				var method = AccessTools.Method(typeof(HideoutPlayerOwner), "HideSkinsForGym", new [] { typeof(bool) });
-				if (method != null)
-					Plugin.LogInfo("Found HideoutPlayerOwner HideSkinsForGym method.");
-				else
-					Plugin.LogError("Unable to find HideoutPlayerOwner HideSkinsForGym method.");
-				return method;
-			}
+			protected override MethodBase GetTargetMethod() =>
+				AccessTools.Method(typeof(HideoutPlayerOwner), nameof(HideoutPlayerOwner.HideSkinsForGym));
 
 			[PatchPrefix]
 			public static bool Prefix(HideoutPlayerOwner __instance, bool __0)
 			{
-				__instance.HideoutPlayer.PlayerBones.HolsterPrimary.gameObject.SetActive(!__0);
-				__instance.HideoutPlayer.PlayerBones.HolsterSecondary.gameObject.SetActive(!__0);
-				if (__instance.HideoutPlayer.PlayerBody.SlotViews.TryGetByKey(EquipmentSlot.Backpack, out var slotViewByItem) &&
-				    slotViewByItem.ContainedItem?.Value != null &&
-				    slotViewByItem.ParentedModel?.Value != null)
+				var player = __instance.HideoutPlayer;
+				player.PlayerBones.HolsterPrimary.gameObject.SetActive(!__0);
+				player.PlayerBones.HolsterSecondary.gameObject.SetActive(!__0);
+				if (player.PlayerBody.SlotViews.TryGetByKey(EquipmentSlot.Backpack, out var slotView) &&
+				    slotView.ContainedItem?.Value != null &&
+				    slotView.ParentedModel?.Value != null)
 				{
-					slotViewByItem.ParentedModel.Value.SetActive(!__0);
+					slotView.ParentedModel.Value.SetActive(!__0);
 				}
 				return false;
 			}

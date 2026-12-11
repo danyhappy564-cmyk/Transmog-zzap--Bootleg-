@@ -5,16 +5,19 @@ using System.Text;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
+using SPTushonka.Reflection.Utils;
 using Transmog.Interactions;
 using static Transmog.CustomInteractionsProvider;
 
 namespace Transmog
 {
-	[BepInPlugin("net.hakugyokurou.Transmog", "Transmog", "1.3.1.1")]
-	public class Plugin : BaseUnityPlugin
+	[BepInPlugin("net.hakugyokurou.Transmog", "Transmog", "2.0.0")]
+	[BepInDependency("com.sptushonka.core")]
+	public class Plugin : BasePlugin
 	{
 		private static ManualLogSource logger;
 
@@ -28,10 +31,10 @@ namespace Transmog
 		public static string ScavId { get; private set; } = "";
 		public static readonly Dictionary<string, CostumeItem[]> costumes = new Dictionary<string, CostumeItem[]>();
 
-		private void Awake()
+		public override void Load()
 		{
-			logger = Logger;
-			logger.LogInfo("Loading: Transmog - V1.3.1.1 (SPT 4.1 port, Custom Interactions built-in)");
+			logger = Log;
+			logger.LogInfo("Loading: Transmog - V2.0.0 (Custom Interactions built-in)");
 
 			ShowScavInMenu = Config.Bind("Generals", "Show Scav in transmog menu", false, "Allow you to apply transmog to your scavs.");
 			DisableScavTransmogInLobby = Config.Bind("Generals", "Show original equipment for Scav in the lobby", false, 
@@ -61,9 +64,7 @@ namespace Transmog
 
 			new PlayerModelViewPatch().Enable();
 			new PlayerIconImagePatch().Enable();
-			new TacticalClothingViewPatch().Enable();
 			new PlayerBodyPatch().Enable();
-			new MatchMakerSideSelectionScreenPatch().Enable();
 			CustomInteractionsManager.EnablePatches();
 			CustomInteractionsManager.Register(new CustomInteractionsProvider());
 		}
@@ -88,9 +89,12 @@ namespace Transmog
 			logger.LogError(message);
 		}
 
+		private static EftClientBackendSession Session =>
+			Il2.As<EftClientBackendSession>(ClientAppUtils.GetClientApp()?.GetClientBackEndSession());
+
 		public static Profile GetPlayerPmcProfile()
 		{
-			Profile profile = Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession().Profile;
+			Profile profile = Session?.Profile;
 			if (profile == null) return null; // It returns null while selecting side
 			if (profile.Id == PmcId) return profile;
 			costumes.Remove(PmcId);
@@ -102,7 +106,8 @@ namespace Transmog
 
 		public static Profile GetPlayerScavProfile()
 		{
-			Profile profile = Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession().ProfileOfPet;
+			Profile profile = Session?.ProfileOfPet;
+			if (profile == null) return null;
 			if (profile.Id == ScavId) return profile;
 			costumes.Remove(ScavId);
 			ScavId = profile.Id;
@@ -133,7 +138,8 @@ namespace Transmog
 		public static InventoryEquipment CloneAndModifyEquipmentClass(InventoryEquipment originEquipmentClass, bool isScav = false)
 		{
 			// originEquipmentClass.CloneVisibleItemWithSameId()
-			var newEquipmentClass = ItemExtensions.CloneItemInternal(originEquipmentClass, ItemExtensions.SameIdGenerator.Instance, skipInvisibleContent: true);
+			var newEquipmentClass = ItemExtensions.CloneItemInternal(originEquipmentClass,
+				ItemExtensions.SameIdGenerator.Instance.Cast<IDatabaseIdGenerator>(), skipInvisibleContent: true);
 
 			var newEquipments = isScav ? ScavEquipments : PmcEquipments;
 			for (int i = 0; i < (int) SlotType.Count; i++)
@@ -261,7 +267,7 @@ namespace Transmog
 					}
 				}
 
-				if (!queue.TryDequeueCompat(out var item) || item == null)
+				if (!queue.TryDequeue(out var item) || item == null)
 					return null;
 
 				LogInfo("Begin deserialize...");
@@ -269,12 +275,12 @@ namespace Transmog
 
 				void DeserializeDo(Item _rootItem, Queue<Item> _itemQueue)
 				{
-					if (_rootItem is CompoundItem loot)
+					if (Il2.Is(_rootItem, out CompoundItem loot))
 					{
 						var slots = loot.Slots;
 						foreach (var slot in slots)
 						{
-							if (_itemQueue.TryDequeueCompat(out var element) && 
+							if (_itemQueue.TryDequeue(out var element) && 
 							    element != null && 
 							    slot.CanAccept(element))
 							{
@@ -307,7 +313,7 @@ namespace Transmog
 				sb.Append(item.TemplateId);
 				void SerializeDo(Item _item2, StringBuilder _sb)
 				{
-					if (_item2 is CompoundItem loot)
+					if (Il2.Is(_item2, out CompoundItem loot))
 					{
 						var slots = loot.Slots;
 						foreach (var slot in slots)
@@ -400,21 +406,6 @@ namespace Transmog
 			{
 				itemValue = value;
 			}
-		}
-	}
-
-	internal static class QueueCompat
-	{
-		// net472 의 Queue<T> 에는 TryDequeue 가 없다(.NET Core 에만 있음)
-		public static bool TryDequeueCompat<T>(this Queue<T> queue, out T value)
-		{
-			if (queue.Count > 0)
-			{
-				value = queue.Dequeue();
-				return true;
-			}
-			value = default;
-			return false;
 		}
 	}
 }

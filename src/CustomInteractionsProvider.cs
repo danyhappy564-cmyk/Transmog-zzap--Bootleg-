@@ -5,6 +5,7 @@ using EFT.Communications;
 using EFT.InventoryLogic;
 using EFT.UI;
 using Transmog.Interactions;
+using UnityEngine;
 
 namespace Transmog
 {
@@ -56,7 +57,7 @@ namespace Transmog
                 CustomInteraction customInteraction = new CustomInteraction(uiContext)
                 {
                     Caption = () => "Transmog",
-                    Icon = () => StaticIcons.GetAttributeIcon(EItemAttributeId.ArmorType),
+                    Icon = () => StaticIcons.GetAttributeIcon(Il2CppSystem.Enum.ToObject(Il2CppInterop.Runtime.Il2CppType.Of<EItemAttributeId>(), (int)EItemAttributeId.ArmorType).Cast<Il2CppSystem.Enum>()),
                     SubMenu = () => CreateSubMenu(uiContext, item, available)
                 };
                 yield return customInteraction;
@@ -79,7 +80,7 @@ namespace Transmog
 						Caption = () => $"Set as {pmcCallname}{name}",
 						Action = () =>
 						{
-							NotificationManager.DisplayMessageNotification(
+							Notify(
 								$"Set {item.LocalizedShortName()} as Your PMC's visual {name.ToLowerInvariant()}.");
 							Plugin.PmcEquipments[i1].Set(item);
 						}
@@ -91,7 +92,7 @@ namespace Transmog
 							Caption = () => $"Set as Scav {name}",
 							Action = () =>
 							{
-								NotificationManager.DisplayMessageNotification(
+								Notify(
 									$"Set {item.LocalizedShortName()} as Your Scav's visual {name.ToLowerInvariant()}.");
 								Plugin.ScavEquipments[i1].Set(item);
 							}
@@ -102,7 +103,7 @@ namespace Transmog
 						Caption = () => $"Hide {pmcCallname}{name}",
 						Action = () =>
 						{
-							NotificationManager.DisplayMessageNotification(
+							Notify(
 								$"Your PMC's {name.ToLowerInvariant()} will be visually hidden.");
 							Plugin.PmcEquipments[i1].Hide();
 						}
@@ -114,7 +115,7 @@ namespace Transmog
 							Caption = () => $"Hide Scav {name}",
 							Action = () =>
 							{
-								NotificationManager.DisplayMessageNotification(
+								Notify(
 									$"Your Scav's {name.ToLowerInvariant()} will be visually hidden.");
 								Plugin.ScavEquipments[i1].Hide();
 							}
@@ -127,7 +128,7 @@ namespace Transmog
 							Caption = () => $"Reset {pmcCallname}{name}",
 							Action = () =>
 							{
-								NotificationManager.DisplayMessageNotification(
+								Notify(
 									$"Your PMC's {name.ToLowerInvariant()} will be shown normally.");
 								Plugin.PmcEquipments[i1].Reset();
 							}
@@ -140,7 +141,7 @@ namespace Transmog
 							Caption = () => $"Reset Scav {name}",
 							Action = () =>
 							{
-								NotificationManager.DisplayMessageNotification(
+								Notify(
 									$"Your Scav's {name.ToLowerInvariant()} will be shown normally.");
 								Plugin.ScavEquipments[i1].Reset();
 							}
@@ -149,6 +150,9 @@ namespace Transmog
 				}
 			}
 		}
+
+		private static void Notify(string message) => NotificationManager.DisplayMessageNotification(
+			message, ENotificationDurationType.Default, ENotificationIconType.Default, new Il2CppSystem.Nullable<Color>());
 
 		private static bool CheckTemplateParent(ItemTemplate template, string id)
 		{

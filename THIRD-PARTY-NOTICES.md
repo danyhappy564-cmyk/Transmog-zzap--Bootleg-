@@ -29,7 +29,7 @@ Original: https://github.com/szszss/EFT.Transmog (Transmog 1.3.1, 대부분의 �
 
 ## 2. Custom Interactions — University of Illinois/NCSA Open Source License
 Original mod: Custom Interactions by IcyClawz — https://hub.sp-tarkov.com/files/file/1278-custom-interactions/
-Source used: https://github.com/IgorEisberg/SPT-ClientMods (`CustomInteractions/`, 1.8.0). `src/CustomInteractions.cs` 는 이를 4.1용으로 다시 쓴 내장판입니다.
+Source used: https://github.com/IgorEisberg/SPT-ClientMods (`CustomInteractions/`, 1.8.0). `src/CustomInteractions.cs` 는 이를 다시 쓴 내장판입니다.
 (원문 라이선스 파일의 저작권자 칸이 템플릿 그대로 비어 있어, 원문 그대로 옮깁니다.)
 
     University of Illinois/NCSA Open Source License
