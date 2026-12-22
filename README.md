@@ -29,6 +29,8 @@
 
 **현재 기준 SPT 5.0**
 
+SPT 4.1을 쓰시면 [이전 판(v1)](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/releases/tag/v1)을 받으십시오. 소스는 [`4.1` 브랜치](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/tree/refs/heads/4.1)에 있습니다.
+
 원작: [szszss/EFT.Transmog](https://github.com/szszss/EFT.Transmog) (MIT). 우클릭 메뉴는 IcyClawz의 Custom Interactions를 이 모드 안에 넣은 것이라 따로 설치하지 않아도 됩니다.
 
 ## 쓰는 법

@@ -29,6 +29,8 @@ A client mod that changes only the **look** of your gear. Armor class and stats 
 
 **Current target: SPT 5.0**
 
+On SPT 4.1, use the [previous release (v1)](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/releases/tag/v1). Its source is on the [`4.1` branch](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/tree/refs/heads/4.1).
+
 Original: [szszss/EFT.Transmog](https://github.com/szszss/EFT.Transmog) (MIT). The right-click menu is IcyClawz's Custom Interactions, built into this mod, so it does not have to be installed separately.
 
 ## How to use
