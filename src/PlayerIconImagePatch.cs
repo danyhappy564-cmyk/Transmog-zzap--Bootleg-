@@ -1,46 +1,22 @@
-using System.Collections.Generic;
 using System.Reflection;
-using System.Reflection.Emit;
-using SPT.Reflection.Patching;
 using EFT;
 using HarmonyLib;
 using PlayerIcons;
-using EFT.InventoryLogic;
 
 namespace Transmog
 {
+	/// <summary>작은 초상 그림. 원래 함수는 장비를 복제해 다음 함수로 넘기기만 하므로, 바꾼 장비로 대신 넘긴다.</summary>
 	public class PlayerIconImagePatch : ModulePatch
 	{
-		protected override MethodBase GetTargetMethod()
-		{
-			var method = AccessTools.Method(typeof(PlayerIconImage), "SetPresetIcon", new [] { typeof(Profile) });
-			if (method != null)
-				Plugin.LogInfo("Found PlayerIconImage SetPresetIcon method.");
-			else
-				Plugin.LogError("Unable to find PlayerIconImage SetPresetIcon method.");
-			return method;
-		}
+		protected override MethodBase GetTargetMethod() =>
+			AccessTools.Method(typeof(PlayerIconImage), nameof(PlayerIconImage.SetPresetIcon), new[] { typeof(Profile) });
 
-		public static InventoryEquipment CloneAndModifyEquipmentClass(InventoryEquipment originEquipmentClass)
+		[PatchPrefix]
+		public static bool Prefix(PlayerIconImage __instance, Profile __0)
 		{
-			return Plugin.CloneAndModifyEquipmentClass(originEquipmentClass, false);
-		}
-
-		[PatchTranspiler]
-		public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-		{
-			foreach (var codeInstruction in instructions)
-			{
-				if (codeInstruction.opcode == OpCodes.Call &&
-				    codeInstruction.operand is MethodBase method &&
-				    method.Name == "CloneVisibleItem")
-				{
-					yield return new CodeInstruction(OpCodes.Call,
-						AccessTools.Method(typeof(PlayerIconImagePatch), nameof(CloneAndModifyEquipmentClass)));
-					continue;
-				}
-				yield return codeInstruction;
-			}
+			if (__0 == null) return true;
+			__instance.SetPresetIcon(__0.Customization, Plugin.CloneAndModifyEquipmentClass(__0.Inventory.Equipment));
+			return false;
 		}
 	}
 }

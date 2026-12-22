@@ -3,19 +3,13 @@
   <a href="README.en.md"><img alt="English (this page)" src="https://img.shields.io/badge/English-This%20page-1f6feb?style=for-the-badge"></a>
 </p>
 
-# Transmog (SPT 4.1 port) — Transmog-zzap--Bootleg-
-
 ### ⚠️ IMPORTANT NOTICE / DISCLAIMER
 
-**Original Works:**
-
-1. **szszss** — Transmog
-   - Repository: [szszss/EFT.Transmog](https://github.com/szszss/EFT.Transmog)
-   - License: MIT
-2. **IcyClawz** — Custom Interactions (source repository: IgorEisberg)
-   - Repository: [IgorEisberg/SPT-ClientMods](https://github.com/IgorEisberg/SPT-ClientMods) (CustomInteractions)
-   - Link: https://hub.sp-tarkov.com/files/file/1278-custom-interactions/
-   - License: University of Illinois/NCSA Open Source License (full text: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md))
+- **Original Author:** szszss (Transmog) · IcyClawz (Custom Interactions, source kept by IgorEisberg)
+- **Original Repository:** EFT.Transmog · SPT-ClientMods (CustomInteractions)
+- **Original Link:** https://github.com/szszss/EFT.Transmog · https://github.com/IgorEisberg/SPT-ClientMods
+- **License:** Transmog: MIT · Custom Interactions: University of Illinois/NCSA ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md))
+- **This Port By:** R_F (danyhappy564-cmyk) — unofficial, AI-assisted port. Not affiliated with or endorsed by the original author.
 
 1. **Reflection & Take-Downs:** I deeply reflect on the ECOT incident. As an AI-assisted "vibe coder," I will immediately delete files if the original authors ask.
 2. **No Re-Distribution:** These ported builds are unverified, temporary fixes. Please do NOT re-upload or share them anywhere else.
@@ -27,50 +21,58 @@
 
 ## Changelog
 
-The full changelog (3 entries) is in the [`changelog/`](changelog/) folder, 10 per file (higher number = newer, latest: [`CHANGELOG-001.md`](changelog/CHANGELOG-001.md)). Per-release summaries: [Releases](../../releases).
+The full changelog (2 entries) is in the [`changelog/`](changelog/) folder, 10 per file (higher number = newer, latest: [`CHANGELOG-001.md`](changelog/CHANGELOG-001.md)). Per-release summaries: [Releases](../../releases).
 
-## What it is
+# Transmog
 
-Changes **only the appearance of PMC/Scav equipment** (stats/protection stay the same). Right-click an inventory item → **Transmog** menu →
-choose an option such as "Set as PMC Armor" to show that item on your character in the main menu, Tab menu, and raids. Hide and Reset are also available.
-Supported slots: body armor, rigs, backpacks, eyewear, face covers, helmets, headsets, armbands.
+A client mod that changes only the **look** of your gear. Armor class and stats stay those of the gear you really wear. There is no server part.
+
+**Current target: SPT 5.0**
+
+On SPT 4.1, use the [previous release (v1)](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/releases/tag/v1). Its source is on the [`4.1` branch](https://github.com/danyhappy564-cmyk/Transmog-zzap--Bootleg-/tree/refs/heads/4.1).
+
+Original: [szszss/EFT.Transmog](https://github.com/szszss/EFT.Transmog) (MIT). The right-click menu is IcyClawz's Custom Interactions, built into this mod, so it does not have to be installed separately.
+
+## How to use
+
+1. Right-click an item in your inventory or stash and hover **Transmog**.
+2. Pick an entry from the submenu.
+
+| Entry | What it does |
+|---|---|
+| Set as PMC … | That slot looks like this item |
+| Hide PMC … | That slot is not shown |
+| Reset PMC … | Back to the gear you really wear |
+
+An armored rig gets the entries of both slots. Supported slots: armor, vest, backpack, eyewear, face cover, headwear, headset and armband.
+
+The new look appears in the main menu, on the character screen, in the profile picture and on your own body in raid, shadow included. Other players and bots are not touched.
+
+## Settings (F12 → Transmog)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Show Scav in transmog menu | Off | Adds the Scav entries to the menu |
+| Show original equipment for Scav in the lobby | Off | The Scav on the raid preparation screens wears its real gear |
+| Affect ingame player entity | On | Also changes your own body in raid. A change made during a raid takes effect in the next one |
+
+Your choices are saved in `BepInEx/config/net.hakugyokurou.Transmog.cfg`.
 
 ## Installation
 
-1. Place it at `BepInEx\plugins\Transmog\Transmog.dll` under the game folder (e.g. `E:\SPT 4.1`).
-2. **Remove the old 4.0 Transmog.dll** (same mod ID; do not keep both).
-3. Original Custom Interactions is **not required** (embedded in this dll). Designed to avoid conflicts if other mods use it separately.
-4. Configure with F12 BepInEx Configuration Manager → Transmog (`BepInEx\config\net.hakugyokurou.Transmog.cfg`). Enable *Show Scav in transmog menu* to use it for Scavs too.
+1. Download `Transmog-<version>.zip` from the releases and extract it into the game folder. You should end up with `BepInEx/plugins/Transmog/Transmog.dll`.
+2. Delete any older `Transmog.dll` kept somewhere else. The mod must not be present twice.
+
+If something goes wrong, please include `BepInEx/LogOutput.log`.
 
 ## Build
 
 ```
-copy LocalSettings.props.example LocalSettings.props   (SptRoot 를 본인 SPT 경로로)
 dotnet build Transmog.csproj -c Release
 ```
-Output: `bin\Release\Transmog.dll` → automatically copies to the game folder if present, plus `release\Transmog-<버전>.zip`.
 
-## Changes from 4.0 → 4.1 (for readers familiar with the code)
+The result is `release/Transmog-<version>.zip`.
 
-| 4.0 | 4.1 |
-|---|---|
-| Custom Interactions + Prepatch (modified `DynamicInteractionClass`) | Embedded. `DynamicContextInteraction` is already public, so no patcher needed. Submenus implemented directly through a `CreateDynamicContextButton` prefix + `SetSubInteractions` |
-| `LastPlayerStateClass` | `PlayerVisualRepresentation` |
-| `ItemFactoryClass` / `NotificationManagerClass` | `ItemFactory` / `NotificationManager` |
-| `GClass3380.smethod_2` (equipment cloning) | `ItemExtensions.CloneItemInternal(…, SameIdGenerator.Instance, skipInvisibleContent: true)` |
-| `HideoutPlayerOwner.method_34` | `HideSkinsForGym` |
-| `TacticalClothingView`'s `profile_1` | `_emptyProfile` (inferred from declaration order, not the actual `_profile`) |
-| `MatchMakerSideSelectionScreen`'s `profile_1` | `_savageProfile` (4.1 assigns `_profile` first) |
-| `ClientAppUtils.GetMainApp()` (spt-common) | `Singleton<ClientApplication<IEftSession>>.Instance` (removed spt-common dependency) |
-| `ISession` | `IEftSession` |
+## License
 
-## Please check in game (unverified)
-
-1. Right-click an inventory item: does Transmog appear, and do its Set as / Hide / Reset submenus open?
-2. After applying, do the main-menu/Tab characters change? Does the in-raid model follow *Affect ingame player entity*?
-3. Is transmog **not** applied on Peacekeeper/Ragman clothing-store screens (normal clothing previews)?
-4. Does matchmaking (side selection) avoid freezing, and does the Scav display option work?
-5. Does hiding a backpack during hideout gym exercise avoid freezing?
-
-If there is a problem, send `BepInEx\LogOutput.log` first.
-
+Transmog is MIT, Custom Interactions is University of Illinois/NCSA. Full texts: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
